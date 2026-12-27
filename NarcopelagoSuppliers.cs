@@ -350,7 +350,7 @@ namespace Narcopelago
                     if (supplier == null) continue;
                     supplierCount++;
 
-                    string name = supplier.FullName ?? supplier.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(supplier);
                     if (StringHelper.EqualsNormalized(name, supplierName))
                     {
                         MelonLogger.Msg($"[Suppliers] Found supplier '{name}' (Unlocked: {supplier.RelationData?.Unlocked}, IsKnown: {supplier.RelationData?.IsKnown()})");
@@ -404,7 +404,7 @@ namespace Narcopelago
                     var supplier = npc.TryCast<Supplier>();
                     if (supplier == null) continue;
 
-                    string name = supplier.FullName ?? supplier.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(supplier);
                     if (StringHelper.EqualsNormalized(name, supplierName))
                     {
                         return supplier.RelationData?.Unlocked ?? false;
@@ -417,6 +417,21 @@ namespace Narcopelago
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Adds the normalized names of all suppliers unlocked in-game to a set.
+        /// </summary>
+        public static void CollectUnlockedInGame(HashSet<string> names)
+        {
+            foreach (var npc in NPCManager.NPCRegistry)
+            {
+                if (npc == null) continue;
+
+                var supplier = npc.TryCast<Supplier>();
+                if (supplier == null || !(supplier.RelationData?.Unlocked ?? false)) continue;
+                names.Add(StringHelper.NormalizeForComparison(NarcopelagoGameNames.GetNpcName(supplier)));
+            }
         }
 
         /// <summary>
@@ -455,7 +470,7 @@ namespace Narcopelago
                         return true; // Let original handle null case
                     }
 
-                    string supplierName = supplier.FullName ?? supplier.FirstName ?? "Unknown";
+                    string supplierName = NarcopelagoGameNames.GetNpcName(supplier, "Unknown");
                     MelonLogger.Msg($"[PATCH] RecommendSupplier called for '{supplierName}'");
 
                     // Albert Hoover is the default supplier - don't interfere
@@ -524,7 +539,7 @@ namespace Narcopelago
             {
                 try
                 {
-                    string supplierName = __instance.FullName ?? __instance.FirstName ?? "Unknown";
+                    string supplierName = NarcopelagoGameNames.GetNpcName(__instance, "Unknown");
 
                     // Albert Hoover is the default supplier - don't interfere
                     if (supplierName.Equals("Albert Hoover", StringComparison.OrdinalIgnoreCase))

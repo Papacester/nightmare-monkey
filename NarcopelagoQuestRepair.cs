@@ -577,13 +577,13 @@ namespace Narcopelago
 
         private static string SafeTitle(Quest quest)
         {
-            try { return quest.Title ?? quest.name ?? "Unknown"; }
+            try { return NarcopelagoGameNames.GetQuestTitle(quest); }
             catch { return "Unknown"; }
         }
 
         private static string SafeTitle(QuestEntry entry)
         {
-            try { return entry.Title ?? entry.name ?? "Unknown"; }
+            try { return NarcopelagoGameNames.GetQuestEntryTitle(entry); }
             catch { return "Unknown"; }
         }
 

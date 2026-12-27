@@ -31,6 +31,7 @@ namespace Narcopelago
         /// </summary>
         public static void LoadFromJson(string json)
         {
+            _regionAccessItems = null;
             Regions = JsonConvert.DeserializeObject<Dictionary<string, RegionData>>(json);
         }
 
@@ -83,7 +84,6 @@ namespace Narcopelago
                 bool regionAccessible = IsRegionAccessibleForLevelUnlocks(regionName);
                 if (!regionAccessible)
                 {
-                    MelonLoader.MelonLogger.Msg($"[Regions] Customer '{customerName}' is out of logic - region '{regionName}' not accessible");
                     return false; // Region not accessible
                 }
             }
@@ -102,6 +102,30 @@ namespace Narcopelago
             if (Regions == null)
                 return true;
 
+            // The answer only changes when another item is received
+            var receivedItems = NarcopelagoItems.GetReceivedItemNames();
+            if (!ReferenceEquals(receivedItems, _regionAccessItems))
+            {
+                _regionAccess.Clear();
+                _regionAccessItems = receivedItems;
+            }
+
+            if (!_regionAccess.TryGetValue(targetRegion, out bool accessible))
+            {
+                accessible = FindRegionPath(targetRegion);
+                _regionAccess[targetRegion] = accessible;
+            }
+            return accessible;
+        }
+
+        private static readonly Dictionary<string, bool> _regionAccess = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private static HashSet<string> _regionAccessItems;
+
+        /// <summary>
+        /// Walks the region connections from Overworld to see whether a region can be reached.
+        /// </summary>
+        private static bool FindRegionPath(string targetRegion)
+        {
             // Special case: Overworld and starting regions are always accessible
             if (string.Equals(targetRegion, "Overworld", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(targetRegion, "Welcome to Hyland Point", StringComparison.OrdinalIgnoreCase) ||

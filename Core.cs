@@ -36,69 +36,52 @@ namespace Narcopelago
             NarcopelagoConfig.Initalize();
         }
 
+        /// <summary>
+        /// Work done every frame, in this order. Archipelago callbacks run on background threads, but
+        /// Unity/IL2CPP operations must run on the main thread, so each subsystem queues its work and
+        /// processes it here. The names appear in the [Perf] log lines.
+        /// </summary>
+        private static readonly (string Name, Action Run)[] _updateSteps =
+        {
+            ("Customers", NarcopelagoCustomers.ProcessMainThreadQueue),
+            ("Dealers", NarcopelagoDealers.ProcessMainThreadQueue),
+            ("Suppliers", NarcopelagoSuppliers.ProcessMainThreadQueue),
+            ("CartelInfluence", NarcopelagoCartelInfluence.ProcessMainThreadQueue),
+            ("Levels", NarcopelagoLevels.ProcessMainThreadQueue),
+            ("DeathLink", NarcopelagoDeathLink.ProcessMainThreadQueue),
+            ("Goal", NarcopelagoGoal.ProcessMainThreadQueue),
+            ("APContacts", NarcopelagoAPContacts.ProcessMainThreadQueue),
+            ("CashForTrash", NarcopelagoCashForTrash.ProcessMainThreadQueue),
+            ("RecipeChecks", NarcopelagoRecipeChecks.ProcessMainThreadQueue),
+            ("Realtor", NarcopelagoRealtor.ProcessMainThreadQueue),
+            ("Fillers", NarcopelagoFillers.ProcessMainThreadQueue),
+            ("Traps", NarcopelagoTraps.ProcessMainThreadQueue),
+            ("Sewer", NarcopelagoSewer.ProcessMainThreadQueue),
+            // Delayed sync of claimable items
+            ("Save", NarcopelagoSave.ProcessMainThreadQueue),
+            // Watchdog for quests the game left in an unprogressable state
+            ("QuestRepair", NarcopelagoQuestRepair.ProcessMainThreadQueue),
+            // Handles save + exit when Archipelago disconnects
+            ("Disconnect", NarcopelagoDisconnect.ProcessMainThreadQueue),
+            ("NetworthDisplay", NarcopelagoNetworthDisplay.ProcessMainThreadQueue),
+            // Tab key navigation for main menu input fields
+            ("UI", NarcopelagoUI.HandleTabNavigation),
+        };
+
         public override void OnUpdate()
         {
-            // Process any queued customer unlocks on the main thread
-            // This is necessary because Archipelago callbacks run on background threads,
-            // but Unity/IL2CPP operations must run on the main thread
-            NarcopelagoCustomers.ProcessMainThreadQueue();
+            NarcopelagoPerf.BeginFrame();
 
-            // Process any queued dealer recruitments on the main thread
-            NarcopelagoDealers.ProcessMainThreadQueue();
-
-            // Process any queued supplier unlocks on the main thread
-            NarcopelagoSuppliers.ProcessMainThreadQueue();
-
-            // Process any queued cartel influence changes on the main thread
-            NarcopelagoCartelInfluence.ProcessMainThreadQueue();
-
-            // Process any queued level up checks on the main thread
-            NarcopelagoLevels.ProcessMainThreadQueue();
-
-            // Process any queued DeathLink deaths on the main thread
-            NarcopelagoDeathLink.ProcessMainThreadQueue();
-
-            // Process goal checking on the main thread
-            NarcopelagoGoal.ProcessMainThreadQueue();
-
-            // Process any queued Archipelago phone messages on the main thread
-            NarcopelagoAPContacts.ProcessMainThreadQueue();
-
-            // Process any queued cash-for-trash location checks on the main thread
-            NarcopelagoCashForTrash.ProcessMainThreadQueue();
-
-            // Process any queued recipe check locations on the main thread
-            NarcopelagoRecipeChecks.ProcessMainThreadQueue();
-
-            // Process any queued property/business unlocks on the main thread
-            NarcopelagoRealtor.ProcessMainThreadQueue();
-
-            // Process any queued filler item dead drops on the main thread
-            NarcopelagoFillers.ProcessMainThreadQueue();
-
-            // Process any queued trap effects on the main thread
-            NarcopelagoTraps.ProcessMainThreadQueue();
-
-            // Process sewer-related operations on the main thread
-            NarcopelagoSewer.ProcessMainThreadQueue();
-
-            // Process save system (delayed sync of claimable items)
-            NarcopelagoSave.ProcessMainThreadQueue();
-
-            // Watchdog for quests the game left in an unprogressable state
-            NarcopelagoQuestRepair.ProcessMainThreadQueue();
-
-            // Check for Archipelago disconnection and handle save + exit
-            NarcopelagoDisconnect.ProcessMainThreadQueue();
-
-            // Update networth display UI
-            NarcopelagoNetworthDisplay.ProcessMainThreadQueue();
+            foreach (var step in _updateSteps)
+            {
+                using (NarcopelagoPerf.Track(step.Name))
+                {
+                    step.Run();
+                }
+            }
 
             // Debug: message stress test keybind ('-' to toggle)
             // NarcopelagoMessageStressTest.Update();
-
-            // Handle Tab key navigation for main menu input fields
-            NarcopelagoUI.HandleTabNavigation();
         }
 
         public override void OnGUI()
@@ -113,6 +96,8 @@ namespace Narcopelago
 
             // Track if we're in a game scene
             bool isGameScene = sceneName != "Menu" && sceneName != "Bootstrap" && sceneName != "Loading";
+            NarcopelagoGameNames.ClearNpcCache();
+            NarcopelagoPerf.SetInGameScene(isGameScene);
             NarcopelagoCustomers.SetInGameScene(isGameScene);
             NarcopelagoDealers.SetInGameScene(isGameScene);
             NarcopelagoSuppliers.SetInGameScene(isGameScene);

@@ -523,6 +523,7 @@
 		<Compile Include="NarcopelagoDeathLink.cs" />
 		<Compile Include="NarcopelagoDisconnect.cs" />
 		<Compile Include="NarcopelagoFillers.cs" />
+		<Compile Include="NarcopelagoGameNames.cs" />
 		<Compile Include="NarcopelagoGoal.cs" />
 		<Compile Include="NarcopelagoItems.cs" />
 		<Compile Include="NarcopelagoLevels.cs" />
@@ -532,6 +533,7 @@
 		<Compile Include="NarcopelagoMessageStressTest.cs" />
 		<Compile Include="NarcopelagoNetworthDisplay.cs" />
 		<Compile Include="NarcopelagoOptions.cs" />
+		<Compile Include="NarcopelagoPerf.cs" />
 		<Compile Include="NarcopelagoQuestRepair.cs" />
 		<Compile Include="NarcopelagoQuests.cs" />
 		<Compile Include="NarcopelagoRealtor.cs" />

@@ -31,7 +31,7 @@ namespace Narcopelago
             }
 
             // Get entry and quest identifiers
-            string entryName = entry.Title ?? entry.name ?? "Unknown";
+            string entryName = NarcopelagoGameNames.GetQuestEntryTitle(entry);
             
             // Try to get the parent quest title from the transform hierarchy
             string questTitle = "Unknown";
@@ -40,7 +40,7 @@ namespace Narcopelago
                 var parentQuest = entry.GetComponentInParent<Quest>();
                 if (parentQuest != null)
                 {
-                    questTitle = parentQuest.Title ?? parentQuest.name ?? "Unknown";
+                    questTitle = NarcopelagoGameNames.GetQuestTitle(parentQuest);
                 }
             }
             catch
@@ -336,6 +336,7 @@ namespace Narcopelago
 
         static void Postfix(Il2CppScheduleOne.Quests.QuestEntry __instance, Il2CppScheduleOne.Quests.EQuestState newState, bool network)
         {
+            using var perf = NarcopelagoPerf.Track("quest step");
             try
             {
                 // Only process local completions to avoid duplicates (network=False is the local trigger)

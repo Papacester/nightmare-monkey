@@ -475,7 +475,7 @@ namespace Narcopelago
             {
                 if (prop == null) continue;
                 
-                if (string.Equals(prop.PropertyName, propertyName, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(NarcopelagoGameNames.GetPropertyName(prop), propertyName, StringComparison.OrdinalIgnoreCase))
                 {
                     return prop;
                 }
@@ -492,7 +492,7 @@ namespace Narcopelago
             {
                 if (biz == null) continue;
 
-                if (string.Equals(biz.PropertyName, propertyName, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(NarcopelagoGameNames.GetPropertyName(biz), propertyName, StringComparison.OrdinalIgnoreCase))
                 {
                     return biz;
                 }
@@ -541,25 +541,60 @@ namespace Narcopelago
         }
 
         /// <summary>
+        /// Adds every owned property/business whose AP purchase check is still outstanding to the
+        /// game's unowned lists. Since 0.4.9 the realtor builds his choices from those lists, so
+        /// this has to happen before the choices are generated or the options never exist.
+        /// </summary>
+        public static void EnsureOutstandingPurchasesInUnownedLists()
+        {
+            if (NarcopelagoOptions.Randomize_business_properties)
+            {
+                foreach (var business in Business.Businesses)
+                {
+                    if (business != null && business.IsOwned && IsPurchaseCheckOutstanding(NarcopelagoGameNames.GetPropertyName(business)))
+                        EnsureBusinessInUnownedList(business);
+                }
+            }
+
+            if (NarcopelagoOptions.Randomize_drug_making_properties)
+            {
+                foreach (var property in Property.Properties)
+                {
+                    // Business extends Property - businesses are handled above
+                    if (property == null || !property.IsOwned || property.TryCast<Business>() != null) continue;
+
+                    if (IsPurchaseCheckOutstanding(NarcopelagoGameNames.GetPropertyName(property)))
+                        EnsurePropertyInUnownedList(property);
+                }
+            }
+        }
+
+        private static bool IsPurchaseCheckOutstanding(string propertyName)
+        {
+            return Data_Locations.GetLocationId($"Realtor Purchase, {propertyName}") > 0 &&
+                   !HasCompletedPurchaseLocation(propertyName);
+        }
+
+        /// <summary>
         /// Ensures an owned property is temporarily in the UnownedProperties list so
         /// the game's entire dialogue flow (price display, fund checks, etc.) works.
         /// </summary>
         public static void EnsurePropertyInUnownedList(Property property)
         {
             if (property == null || !property.IsOwned) return;
-            if (_spoofedUnownedProperties.Contains(property.PropertyName)) return;
+            if (_spoofedUnownedProperties.Contains(NarcopelagoGameNames.GetPropertyName(property))) return;
 
             // Check it's not already in the list
             var unowned = Property.UnownedProperties;
             for (int i = 0; i < unowned.Count; i++)
             {
-                if (unowned[i] != null && string.Equals(unowned[i].PropertyName, property.PropertyName, StringComparison.OrdinalIgnoreCase))
+                if (unowned[i] != null && string.Equals(NarcopelagoGameNames.GetPropertyName(unowned[i]), NarcopelagoGameNames.GetPropertyName(property), StringComparison.OrdinalIgnoreCase))
                     return;
             }
 
             unowned.Add(property);
-            _spoofedUnownedProperties.Add(property.PropertyName);
-            MelonLogger.Msg($"[Realtor] Temporarily added '{property.PropertyName}' to UnownedProperties for dialogue");
+            _spoofedUnownedProperties.Add(NarcopelagoGameNames.GetPropertyName(property));
+            MelonLogger.Msg($"[Realtor] Temporarily added '{NarcopelagoGameNames.GetPropertyName(property)}' to UnownedProperties for dialogue");
         }
 
         /// <summary>
@@ -568,18 +603,18 @@ namespace Narcopelago
         public static void EnsureBusinessInUnownedList(Business business)
         {
             if (business == null || !business.IsOwned) return;
-            if (_spoofedUnownedBusinesses.Contains(business.PropertyName)) return;
+            if (_spoofedUnownedBusinesses.Contains(NarcopelagoGameNames.GetPropertyName(business))) return;
 
             var unowned = Business.UnownedBusinesses;
             for (int i = 0; i < unowned.Count; i++)
             {
-                if (unowned[i] != null && string.Equals(unowned[i].PropertyName, business.PropertyName, StringComparison.OrdinalIgnoreCase))
+                if (unowned[i] != null && string.Equals(NarcopelagoGameNames.GetPropertyName(unowned[i]), NarcopelagoGameNames.GetPropertyName(business), StringComparison.OrdinalIgnoreCase))
                     return;
             }
 
             unowned.Add(business);
-            _spoofedUnownedBusinesses.Add(business.PropertyName);
-            MelonLogger.Msg($"[Realtor] Temporarily added '{business.PropertyName}' to UnownedBusinesses for dialogue");
+            _spoofedUnownedBusinesses.Add(NarcopelagoGameNames.GetPropertyName(business));
+            MelonLogger.Msg($"[Realtor] Temporarily added '{NarcopelagoGameNames.GetPropertyName(business)}' to UnownedBusinesses for dialogue");
         }
 
         /// <summary>
@@ -592,7 +627,7 @@ namespace Narcopelago
             var unowned = Property.UnownedProperties;
             for (int i = unowned.Count - 1; i >= 0; i--)
             {
-                if (unowned[i] != null && string.Equals(unowned[i].PropertyName, propertyName, StringComparison.OrdinalIgnoreCase))
+                if (unowned[i] != null && string.Equals(NarcopelagoGameNames.GetPropertyName(unowned[i]), propertyName, StringComparison.OrdinalIgnoreCase))
                 {
                     unowned.RemoveAt(i);
                     MelonLogger.Msg($"[Realtor] Removed '{propertyName}' from UnownedProperties after purchase");
@@ -611,7 +646,7 @@ namespace Narcopelago
             var unowned = Business.UnownedBusinesses;
             for (int i = unowned.Count - 1; i >= 0; i--)
             {
-                if (unowned[i] != null && string.Equals(unowned[i].PropertyName, businessName, StringComparison.OrdinalIgnoreCase))
+                if (unowned[i] != null && string.Equals(NarcopelagoGameNames.GetPropertyName(unowned[i]), businessName, StringComparison.OrdinalIgnoreCase))
                 {
                     unowned.RemoveAt(i);
                     MelonLogger.Msg($"[Realtor] Removed '{businessName}' from UnownedBusinesses after purchase");
@@ -665,7 +700,7 @@ namespace Narcopelago
             {
                 if (choiceLabel == "CONFIRM_BUY" && _pendingProperty != null)
                 {
-                    string propertyName = _pendingProperty.PropertyName;
+                    string propertyName = NarcopelagoGameNames.GetPropertyName(_pendingProperty);
                     bool isAlreadyOwned = _pendingProperty.IsOwned;
                     
                     MelonLogger.Msg($"[PATCH] CONFIRM_BUY for '{propertyName}' (AlreadyOwned: {isAlreadyOwned})");
@@ -716,7 +751,7 @@ namespace Narcopelago
                 }
                 else if (choiceLabel == "CONFIRM_BUY_BUSINESS" && _pendingBusiness != null)
                 {
-                    string businessName = _pendingBusiness.PropertyName;
+                    string businessName = NarcopelagoGameNames.GetPropertyName(_pendingBusiness);
                     bool isAlreadyOwned = _pendingBusiness.IsOwned;
                     
                     MelonLogger.Msg($"[PATCH] CONFIRM_BUY_BUSINESS for '{businessName}' (AlreadyOwned: {isAlreadyOwned})");
@@ -800,7 +835,7 @@ namespace Narcopelago
 
                 if (business != null)
                 {
-                    MelonLogger.Msg($"[PATCH] Selected business: {business.PropertyName} (Owned: {business.IsOwned})");
+                    MelonLogger.Msg($"[PATCH] Selected business: {NarcopelagoGameNames.GetPropertyName(business)} (Owned: {business.IsOwned})");
                     DialogueHandler_EstateAgent_DialogueCallback_Patch.SetPendingBusiness(business);
                     return;
                 }
@@ -810,7 +845,7 @@ namespace Narcopelago
 
                 if (property != null)
                 {
-                    MelonLogger.Msg($"[PATCH] Selected property: {property.PropertyName} (Owned: {property.IsOwned})");
+                    MelonLogger.Msg($"[PATCH] Selected property: {NarcopelagoGameNames.GetPropertyName(property)} (Owned: {property.IsOwned})");
                     DialogueHandler_EstateAgent_DialogueCallback_Patch.SetPendingProperty(property);
                     return;
                 }
@@ -818,6 +853,36 @@ namespace Narcopelago
             catch (Exception ex)
             {
                 MelonLogger.Error($"[PATCH] Error in ChoiceCallback Postfix: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Harmony patch for DialogueHandler_EstateAgent.ModifyChoiceList (game 0.4.9+).
+    /// The game generates one choice per entry in UnownedProperties/UnownedBusinesses here, and only
+    /// then calls ShouldChoiceBeShown on each, so AP-owned properties must be added beforehand.
+    /// </summary>
+    [HarmonyPatch(typeof(DialogueHandler_EstateAgent), "ModifyChoiceList")]
+    public class DialogueHandler_EstateAgent_ModifyChoiceList_Patch
+    {
+        static bool Prepare()
+        {
+            MelonLogger.Msg("[PATCH] DialogueHandler_EstateAgent.ModifyChoiceList patch is being prepared");
+            return true;
+        }
+
+        static void Prefix(string dialogueLabel)
+        {
+            try
+            {
+                if (dialogueLabel == "PROPERTY_CHOICE" || dialogueLabel == "BUSINESS_CHOICE")
+                {
+                    NarcopelagoRealtor.EnsureOutstandingPurchasesInUnownedLists();
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Error($"[PATCH] Error in ModifyChoiceList Prefix: {ex.Message}");
             }
         }
     }
@@ -863,11 +928,11 @@ namespace Narcopelago
                     if (!NarcopelagoOptions.Randomize_business_properties)
                         return;
 
-                    string locationName = $"Realtor Purchase, {business.PropertyName}";
+                    string locationName = $"Realtor Purchase, {NarcopelagoGameNames.GetPropertyName(business)}";
                     if (Data_Locations.GetLocationId(locationName) <= 0)
                         return;
 
-                    bool locationComplete = NarcopelagoRealtor.HasCompletedPurchaseLocation(business.PropertyName);
+                    bool locationComplete = NarcopelagoRealtor.HasCompletedPurchaseLocation(NarcopelagoGameNames.GetPropertyName(business));
                     if (locationComplete)
                     {
                         __result = false;
@@ -894,11 +959,11 @@ namespace Narcopelago
                     if (!NarcopelagoOptions.Randomize_drug_making_properties)
                         return;
 
-                    string locationName = $"Realtor Purchase, {property.PropertyName}";
+                    string locationName = $"Realtor Purchase, {NarcopelagoGameNames.GetPropertyName(property)}";
                     if (Data_Locations.GetLocationId(locationName) <= 0)
                         return;
 
-                    bool locationComplete = NarcopelagoRealtor.HasCompletedPurchaseLocation(property.PropertyName);
+                    bool locationComplete = NarcopelagoRealtor.HasCompletedPurchaseLocation(NarcopelagoGameNames.GetPropertyName(property));
                     if (locationComplete)
                     {
                         __result = false;

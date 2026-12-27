@@ -406,7 +406,7 @@ namespace Narcopelago
                 {
                     if (dealer == null) continue;
 
-                    string name = dealer.FullName ?? dealer.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(dealer);
                     if (StringHelper.EqualsNormalized(name, dealerName))
                     {
                         if (!dealer.IsRecruited)
@@ -453,7 +453,7 @@ namespace Narcopelago
                 {
                     if (dealer == null) continue;
 
-                    string name = dealer.FullName ?? dealer.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(dealer);
                     if (StringHelper.EqualsNormalized(name, dealerName))
                     {
                         return dealer.IsRecruited;
@@ -466,6 +466,18 @@ namespace Narcopelago
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Adds the normalized names of all dealers recruited in-game to a set.
+        /// </summary>
+        public static void CollectRecruitedInGame(HashSet<string> names)
+        {
+            foreach (var dealer in Dealer.AllPlayerDealers)
+            {
+                if (dealer == null || !dealer.IsRecruited) continue;
+                names.Add(StringHelper.NormalizeForComparison(NarcopelagoGameNames.GetNpcName(dealer)));
+            }
         }
 
         /// <summary>
@@ -576,7 +588,7 @@ namespace Narcopelago
             {
                 if (dealer == null) continue;
 
-                string dealerName = dealer.FullName ?? dealer.FirstName ?? "";
+                string dealerName = NarcopelagoGameNames.GetNpcName(dealer);
                 if (string.IsNullOrEmpty(dealerName)) continue;
 
                 bool shouldShow = ShouldShowDealerPOI(dealerName, dealer);
@@ -655,7 +667,7 @@ namespace Narcopelago
                     return true;
                 }
 
-                string dealerName = __instance.FullName ?? __instance.FirstName ?? "";
+                string dealerName = NarcopelagoGameNames.GetNpcName(__instance);
                 if (string.IsNullOrEmpty(dealerName))
                 {
                     return true;
@@ -704,7 +716,7 @@ namespace Narcopelago
             {
                 try
                 {
-                    string dealerName = __instance.FullName ?? __instance.FirstName ?? "Unknown";
+                    string dealerName = NarcopelagoGameNames.GetNpcName(__instance, "Unknown");
 
                     // Benji Coleman is the tutorial dealer - don't interfere
                     if (dealerName.Equals("Benji Coleman", StringComparison.OrdinalIgnoreCase))
@@ -779,7 +791,7 @@ namespace Narcopelago
         {
             try
             {
-                string dealerName = __instance.FullName ?? __instance.FirstName ?? "";
+                string dealerName = NarcopelagoGameNames.GetNpcName(__instance);
                 if (string.IsNullOrEmpty(dealerName)) return;
 
                 // Benji Coleman is the tutorial dealer - don't interfere

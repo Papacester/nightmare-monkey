@@ -470,7 +470,7 @@ namespace Narcopelago
                     return;
                 }
 
-                MelonLogger.Msg($"[APContacts] Using NPC '{_fakeContactNPC.FullName}' as base for AP contacts");
+                MelonLogger.Msg($"[APContacts] Using NPC '{NarcopelagoGameNames.GetNpcName(_fakeContactNPC)}' as base for AP contacts");
 
                 // Create the "Archipelago" contact conversation
                 _allMessagesConversation = CreateAPConversation(_fakeContactNPC, CONTACT_ALL);
@@ -506,7 +506,7 @@ namespace Narcopelago
             try
             {
                 // Try to find Uncle Nelson first (he's a good choice as he's not interactive)
-                var uncleNelson = NPCManager.GetNPC("unclenelson");
+                var uncleNelson = NPCManager.GetNPC("uncle_nelson");
                 if (uncleNelson != null)
                 {
                     MelonLogger.Msg("[APContacts] Found Uncle Nelson for contact base");
@@ -555,9 +555,10 @@ namespace Narcopelago
             {
                 MelonLogger.Msg($"[APContacts] Creating conversation for '{contactName}'...");
                 
-                // Game 0.4.6+: MSGConversation takes a MessageContactInfo plus a conversation ID
+                // Game 0.4.9+: MSGConversation takes a MessageContactInfo, the NPC used to resolve
+                // text placeholders, and a conversation ID
                 var contact = new MessageContactInfo(contactName, "", npc.MugshotSprite, false, false);
-                var conversation = new MSGConversation(contact, contactName);
+                var conversation = new MSGConversation(contact, npc, contactName);
                 
                 MelonLogger.Msg($"[APContacts] Conversation created, ensuring UI exists...");
                 
@@ -613,12 +614,13 @@ namespace Narcopelago
                 conversation.EnsureUIExists();
                 
                 // Create a message from the "Other" (NPC/contact) side
-                var message = new Message(messageText, Message.ESenderType.Other, true, UnityEngine.Random.Range(int.MinValue, int.MaxValue));
+                // (the constructor assigns a random message ID itself)
+                var message = new Message(messageText, Message.ESenderType.Other, true);
                 
                 // Send without network sync since these are local-only AP messages
                 // notify: true to show notification popup
                 // network: false because this is local only
-                conversation.SendMessage(message, true, false);
+                conversation.SendMessage(message, delay: 0f, notify: true, network: false);
             }
             catch (Exception ex)
             {

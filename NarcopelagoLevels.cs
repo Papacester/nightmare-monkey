@@ -560,6 +560,7 @@ namespace Narcopelago
             /// </summary>
             static void Postfix(StorableItemDefinition __instance, ref bool __result)
             {
+                using var perf = NarcopelagoPerf.Track("shop item check");
                 try
                 {
                     // Only modify if Randomize_level_unlocks is enabled
@@ -575,7 +576,7 @@ namespace Narcopelago
                     }
 
                     // Check if Archipelago has sent the unlock item for this
-                    string itemName = __instance.Name;
+                    string itemName = NarcopelagoGameNames.GetItemName(__instance);
                     if (NarcopelagoLevels.IsItemUnlockedByArchipelago(itemName))
                     {
                         // Archipelago has unlocked this item
@@ -715,7 +716,7 @@ namespace Narcopelago
                                 }
 
                                 // Check if Archipelago has unlocked this item
-                                string itemName = listing.Item.Name;
+                                string itemName = NarcopelagoGameNames.GetItemName(listing.Item);
                                 if (NarcopelagoLevels.IsItemUnlockedByArchipelago(itemName))
                                 {
                                     return true; // Allow - Archipelago has unlocked this
@@ -759,6 +760,7 @@ namespace Narcopelago
                         /// </summary>
                         static void Postfix(PhoneShopInterface __instance, Il2CppSystem.Collections.Generic.List<PhoneShopInterface.Listing> listings)
                         {
+                            using var perf = NarcopelagoPerf.Track("phone shop");
                             try
                             {
                                 // Only modify if Randomize_level_unlocks is enabled
@@ -790,7 +792,7 @@ namespace Narcopelago
                                     }
 
                                     // Check if this item is unlocked by Archipelago
-                                    string itemName = listing.Item.Name;
+                                    string itemName = NarcopelagoGameNames.GetItemName(listing.Item);
                                     if (!NarcopelagoLevels.IsItemUnlockedByArchipelago(itemName))
                                     {
                                         continue; // Not unlocked by Archipelago, leave as locked

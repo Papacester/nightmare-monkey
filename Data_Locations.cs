@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -28,6 +29,8 @@ namespace Narcopelago
         [JsonProperty("modern_id")]
         public int ModernId { get; set; }
 
+        private Dictionary<string, object> _requirementsDict;
+
         /// <summary>
         /// Helper to check if requirements is simply 'true'
         /// </summary>
@@ -44,7 +47,7 @@ namespace Narcopelago
         public Dictionary<string, object> GetRequirementsDict()
         {
             if (Requirements is JObject jobj)
-                return jobj.ToObject<Dictionary<string, object>>();
+                return _requirementsDict ??= jobj.ToObject<Dictionary<string, object>>();
             if (Requirements is Dictionary<string, object> dict)
                 return dict;
             return null;
@@ -76,6 +79,7 @@ namespace Narcopelago
         /// </summary>
         public static void LoadFromJson(string json)
         {
+            _requiredUnlocks.Clear();
             Locations = JsonConvert.DeserializeObject<Dictionary<string, LocationData>>(json);
             
             IdToName = new Dictionary<int, string>();
@@ -247,7 +251,15 @@ namespace Narcopelago
                 /// </summary>
                 /// <param name="locationName">The sample location name (e.g., "Successful Sample: Beth Penn")</param>
                 /// <returns>List of names (customers, dealers, suppliers) whose unlock would enable this sample, or empty list if not found</returns>
-                public static List<string> GetRequiredUnlocksForSample(string locationName)
+                public static IReadOnlyList<string> GetRequiredUnlocksForSample(string locationName)
+                {
+                    if (string.IsNullOrEmpty(locationName)) return Array.Empty<string>();
+                    return _requiredUnlocks.GetOrAdd(locationName, ParseRequiredUnlocksForSample);
+                }
+
+                private static readonly ConcurrentDictionary<string, List<string>> _requiredUnlocks = new ConcurrentDictionary<string, List<string>>();
+
+                private static List<string> ParseRequiredUnlocksForSample(string locationName)
                 {
                     var result = new List<string>();
 

@@ -248,7 +248,7 @@ namespace Narcopelago
                     var loadManager = Singleton<LoadManager>.Instance;
                     if (loadManager != null)
                     {
-                        loadManager.ExitToMenu();
+                        loadManager.ExitToMenu(false);
                         MelonLogger.Msg("[Disconnect] ExitToMenu called");
                         yield break;
                     }

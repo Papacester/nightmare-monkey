@@ -465,11 +465,42 @@ namespace Narcopelago
         /// </summary>
         public static bool HasReceivedItem(string itemName)
         {
-            var session = ConnectionHandler.CurrentSession;
-            if (session?.Items?.AllItemsReceived == null) return false;
+            return itemName != null && GetReceivedItemNames().Contains(itemName);
+        }
 
-            return session.Items.AllItemsReceived.Any(item => 
-                string.Equals(item.ItemName, itemName, StringComparison.OrdinalIgnoreCase));
+        private sealed class ReceivedItems
+        {
+            public object Session;
+            public int Count;
+            public HashSet<string> Names;
+        }
+
+        private static readonly HashSet<string> _noItems = new HashSet<string>();
+        private static volatile ReceivedItems _receivedItems;
+
+        /// <summary>
+        /// Gets the names of all received items (case-insensitive). The same set instance is returned
+        /// until another item arrives, so callers can use it to tell when their own caches are stale.
+        /// </summary>
+        public static HashSet<string> GetReceivedItemNames()
+        {
+            var session = ConnectionHandler.CurrentSession;
+            var items = session?.Items?.AllItemsReceived;
+            if (items == null) return _noItems;
+
+            int count = items.Count;
+            var cached = _receivedItems;
+            if (cached != null && cached.Count == count && ReferenceEquals(cached.Session, session)) return cached.Names;
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < count; i++)
+            {
+                string name = items[i].ItemName;
+                if (name != null) names.Add(name);
+            }
+
+            _receivedItems = new ReceivedItems { Session = session, Count = count, Names = names };
+            return names;
         }
     }
 }

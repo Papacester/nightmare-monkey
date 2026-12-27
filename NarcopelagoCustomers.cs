@@ -9,6 +9,7 @@ using MelonLoader;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -62,6 +63,7 @@ namespace Narcopelago
         public static void SetInGameScene(bool inGame)
         {
             _inGameScene = inGame;
+            _poiRefreshQueue.Clear();
             if (inGame)
             {
                 MelonLogger.Msg("[Customers] Entered game scene - will process unlocks");
@@ -347,7 +349,7 @@ namespace Narcopelago
                 {
                     if (customer == null || customer.NPC == null) continue;
                     
-                    string name = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(customer.NPC);
                     if (StringHelper.EqualsNormalized(name, customerName))
                     {
                         // Customer is already in UnlockedCustomers list
@@ -370,7 +372,7 @@ namespace Narcopelago
                 {
                     if (customer == null || customer.NPC == null) continue;
                     
-                    string name = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
+                    string name = NarcopelagoGameNames.GetNpcName(customer.NPC);
                     if (StringHelper.EqualsNormalized(name, customerName))
                     {
                         var relationData = customer.NPC.RelationData;
@@ -462,21 +464,88 @@ namespace Narcopelago
             /// </summary>
             public static bool CanCustomerBeSampled(string customerName)
             {
+                return CanCustomerBeSampled(customerName, null);
+            }
+
+            /// <summary>
+            /// Set to true to log how each customer's sample eligibility was decided. Writing a log line
+            /// takes about 0.3 ms, so with every customer logged a map refresh causes a visible hitch.
+            /// </summary>
+            private static readonly bool LogSampleChecks = false;
+
+            /// <summary>
+            /// Normalized names of everyone unlocked in-game, collected once per map refresh so that
+            /// each customer does not have to search every NPC again.
+            /// </summary>
+            private sealed class UnlockSnapshot
+            {
+                public readonly HashSet<string> Customers = new HashSet<string>();
+                public readonly HashSet<string> DealersAndSuppliers = new HashSet<string>();
+            }
+
+            private static UnlockSnapshot TakeUnlockSnapshot()
+            {
+                var snapshot = new UnlockSnapshot();
+
+                foreach (var customer in Customer.UnlockedCustomers)
+                {
+                    if (customer == null || customer.NPC == null) continue;
+                    snapshot.Customers.Add(StringHelper.NormalizeForComparison(NarcopelagoGameNames.GetNpcName(customer.NPC)));
+                }
+
+                // The lists can be stale, so locked customers are checked against their relation data
+                foreach (var customer in Customer.LockedCustomers)
+                {
+                    if (customer == null || customer.NPC == null) continue;
+                    if (!(customer.NPC.RelationData?.Unlocked ?? false)) continue;
+                    snapshot.Customers.Add(StringHelper.NormalizeForComparison(NarcopelagoGameNames.GetNpcName(customer.NPC)));
+                }
+
+                NarcopelagoDealers.CollectRecruitedInGame(snapshot.DealersAndSuppliers);
+                NarcopelagoSuppliers.CollectUnlockedInGame(snapshot.DealersAndSuppliers);
+                return snapshot;
+            }
+
+            private static bool IsConnectionUnlocked(string name, UnlockSnapshot snapshot)
+            {
+                if (IsCustomerUnlockedViaAP(name) ||
+                    NarcopelagoDealers.IsDealerUnlockedViaAP(name) ||
+                    NarcopelagoSuppliers.IsSupplierUnlockedViaAP(name))
+                {
+                    return true;
+                }
+
+                if (snapshot != null)
+                {
+                    string key = StringHelper.NormalizeForComparison(name);
+                    return snapshot.Customers.Contains(key) || snapshot.DealersAndSuppliers.Contains(key);
+                }
+
+                return IsCustomerUnlockedInGame(name) ||
+                       NarcopelagoDealers.IsDealerRecruitedInGame(name) ||
+                       NarcopelagoSuppliers.IsSupplierUnlockedInGame(name);
+            }
+
+            private static bool CanCustomerBeSampled(string customerName, UnlockSnapshot snapshot)
+            {
                 // Already sampled - cannot sample again (AP location already checked)
                 if (HasReceivedSample(customerName))
                 {
                     return false;
                 }
 
-                // Check if the customer is unlocked in-game (from save data or game logic)
-                // This covers both Randomize_customers = true and false
-                if (IsCustomerUnlockedInGame(customerName))
+                // Check if the customer is unlocked via Archipelago item
+                if (IsCustomerUnlockedViaAP(customerName))
                 {
                     return true;
                 }
 
-                // Check if the customer is unlocked via Archipelago item
-                if (IsCustomerUnlockedViaAP(customerName))
+                // Check if the customer is unlocked in-game (from save data or game logic)
+                // This covers both Randomize_customers = true and false
+                bool unlockedInGame = snapshot != null
+                    ? snapshot.Customers.Contains(StringHelper.NormalizeForComparison(customerName))
+                    : IsCustomerUnlockedInGame(customerName);
+                if (unlockedInGame)
                 {
                     return true;
                 }
@@ -487,47 +556,20 @@ namespace Narcopelago
                 string sampleLocation = Data_Locations.GetSampleLocationForCustomer(customerName);
                 var requiredUnlocks = Data_Locations.GetRequiredUnlocksForSample(sampleLocation);
 
-                if (requiredUnlocks.Count > 0)
-                {
-                    MelonLogger.Msg($"[Customers] Checking connections for '{customerName}' sample: {string.Join(", ", requiredUnlocks)}");
-                }
-
                 foreach (var requiredConnection in requiredUnlocks)
                 {
                     // Skip self-reference
                     if (StringHelper.EqualsNormalized(requiredConnection, customerName))
                         continue;
 
-                    // Check if this connection is a customer and is unlocked (via AP or in-game)
-                    bool isCustomerUnlocked = IsCustomerUnlockedViaAP(requiredConnection) || IsCustomerUnlockedInGame(requiredConnection);
-                    if (isCustomerUnlocked)
+                    if (IsConnectionUnlocked(requiredConnection, snapshot))
                     {
-                        MelonLogger.Msg($"[Customers] '{customerName}' can be sampled - customer connection '{requiredConnection}' is unlocked");
-                        return true;
-                    }
-
-                    // Check if this connection is a dealer and is recruited (via AP or in-game)
-                    bool isDealerRecruited = NarcopelagoDealers.IsDealerUnlockedViaAP(requiredConnection) || NarcopelagoDealers.IsDealerRecruitedInGame(requiredConnection);
-                    if (isDealerRecruited)
-                    {
-                        MelonLogger.Msg($"[Customers] '{customerName}' can be sampled - dealer connection '{requiredConnection}' is recruited");
-                        return true;
-                    }
-
-                    // Check if this connection is a supplier and is unlocked (via AP or in-game)
-                    bool isSupplierUnlocked = NarcopelagoSuppliers.IsSupplierUnlockedViaAP(requiredConnection) || NarcopelagoSuppliers.IsSupplierUnlockedInGame(requiredConnection);
-                    if (isSupplierUnlocked)
-                    {
-                        MelonLogger.Msg($"[Customers] '{customerName}' can be sampled - supplier connection '{requiredConnection}' is unlocked");
+                        if (LogSampleChecks) MelonLogger.Msg($"[Customers] '{customerName}' can be sampled - connection '{requiredConnection}' is unlocked");
                         return true;
                     }
                 }
 
-                if (requiredUnlocks.Count > 0)
-                {
-                    MelonLogger.Msg($"[Customers] '{customerName}' cannot be sampled - no connections are unlocked");
-                }
-
+                if (LogSampleChecks) MelonLogger.Msg($"[Customers] '{customerName}' cannot be sampled - none unlocked: {string.Join(", ", requiredUnlocks)}");
                 return false;
             }
 
@@ -543,7 +585,7 @@ namespace Narcopelago
                     foreach (var customer in Customer.UnlockedCustomers)
                     {
                         if (customer == null || customer.NPC == null) continue;
-                        string name = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
+                        string name = NarcopelagoGameNames.GetNpcName(customer.NPC);
                         if (StringHelper.EqualsNormalized(name, customerName))
                         {
                             return true;
@@ -554,7 +596,7 @@ namespace Narcopelago
                     foreach (var customer in Customer.LockedCustomers)
                     {
                         if (customer == null || customer.NPC == null) continue;
-                        string name = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
+                        string name = NarcopelagoGameNames.GetNpcName(customer.NPC);
                         if (StringHelper.EqualsNormalized(name, customerName))
                         {
                             // Found in locked list - check actual RelationData in case lists are stale
@@ -675,103 +717,106 @@ namespace Narcopelago
             }
 
             /// <summary>
+            /// Time per frame a map refresh may use. The refresh continues on the next frame after that.
+            /// </summary>
+            private const double POI_REFRESH_BUDGET_MS = 1.5;
+
+            private static readonly Queue<Customer> _poiRefreshQueue = new Queue<Customer>();
+            private static UnlockSnapshot _poiRefreshSnapshot;
+            private static int _poiShown, _poiHidden, _poiOutOfLogic;
+
+            /// <summary>
             /// Processes pending POI updates. Called from the main thread queue processor.
             /// </summary>
             private static void ProcessPendingPOIUpdate()
             {
-                if (!_poiUpdatePending || !_inGameScene) return;
-                
-                // Check if we're still waiting for delayed update
-                if (_poiUpdateDelayFrames > 0)
-                {
-                    _poiUpdateDelayFrames--;
-                    return;
-                }
-
-                _poiUpdatePending = false;
+                if (!_inGameScene) return;
 
                 try
                 {
-                    UpdateCustomerPOIs();
+                    if (_poiUpdatePending)
+                    {
+                        // Check if we're still waiting for delayed update
+                        if (_poiUpdateDelayFrames > 0)
+                        {
+                            _poiUpdateDelayFrames--;
+                        }
+                        else
+                        {
+                            _poiUpdatePending = false;
+                            StartPOIRefresh();
+                        }
+                    }
+
+                    ContinuePOIRefresh();
                 }
                 catch (Exception ex)
                 {
+                    _poiRefreshQueue.Clear();
                     MelonLogger.Error($"[Customers] Error updating POIs: {ex.Message}");
                 }
             }
 
             /// <summary>
-                /// Updates all customer POIs based on current sample eligibility.
-                /// Shows POIs for customers who can be sampled, hides for those who cannot.
-                /// Colors POIs red when the customer is out of logic (randomize_level_unlocks requirements not met).
-                /// </summary>
-                public static void UpdateCustomerPOIs()
+            /// Starts updating all customer POIs, replacing any refresh still in progress.
+            /// </summary>
+            private static void StartPOIRefresh()
+            {
+                _poiRefreshQueue.Clear();
+                _poiShown = _poiHidden = _poiOutOfLogic = 0;
+
+                foreach (var customer in Customer.LockedCustomers) _poiRefreshQueue.Enqueue(customer);
+                foreach (var customer in Customer.UnlockedCustomers) _poiRefreshQueue.Enqueue(customer);
+
+                if (_poiRefreshQueue.Count == 0)
                 {
-                    int shown = 0;
-                    int hidden = 0;
-                    int outOfLogic = 0;
-                    int processed = 0;
-
-                    // Process locked customers
-                    for (int i = 0; i < Customer.LockedCustomers.Count; i++)
-                    {
-                        var customer = Customer.LockedCustomers[i];
-                        if (customer == null || customer.NPC == null) continue;
-
-                        string customerName = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
-                        if (string.IsNullOrEmpty(customerName)) continue;
-
-                        bool canBeSampled = CanCustomerBeSampled(customerName);
-                        customer.SetPotentialCustomerPoIEnabled(canBeSampled);
-
-                        if (canBeSampled)
-                        {
-                            shown++;
-                            bool inLogic = Data_Regions.IsCustomerInLevelUnlockLogic(customerName);
-                            SetPOIColor(customer.potentialCustomerPoI, inLogic);
-                            if (!inLogic) outOfLogic++;
-                        }
-                        else
-                        {
-                            hidden++;
-                        }
-                        processed++;
-                    }
-
-                    // Process unlocked customers
-                    for (int i = 0; i < Customer.UnlockedCustomers.Count; i++)
-                    {
-                        var customer = Customer.UnlockedCustomers[i];
-                        if (customer == null || customer.NPC == null) continue;
-
-                        string customerName = customer.NPC.FullName ?? customer.NPC.FirstName ?? "";
-                        if (string.IsNullOrEmpty(customerName)) continue;
-
-                        bool canBeSampled = CanCustomerBeSampled(customerName);
-                        customer.SetPotentialCustomerPoIEnabled(canBeSampled);
-
-                        if (canBeSampled)
-                        {
-                            shown++;
-                            bool inLogic = Data_Regions.IsCustomerInLevelUnlockLogic(customerName);
-                            SetPOIColor(customer.potentialCustomerPoI, inLogic);
-                            if (!inLogic) outOfLogic++;
-                        }
-                        else
-                        {
-                            hidden++;
-                        }
-                        processed++;
-                    }
-
-                    if (processed == 0)
-                    {
-                        MelonLogger.Msg("[Customers] No customers found for POI update");
-                        return;
-                    }
-
-                    MelonLogger.Msg($"[Customers] POI update: {shown} shown ({outOfLogic} out of logic), {hidden} hidden");
+                    MelonLogger.Msg("[Customers] No customers found for POI update");
+                    return;
                 }
+
+                _poiRefreshSnapshot = TakeUnlockSnapshot();
+            }
+
+            /// <summary>
+            /// Updates as many queued customer POIs as fit in this frame's time budget.
+            /// Shows POIs for customers who can be sampled, hides for those who cannot.
+            /// Colors POIs red when the customer is out of logic (randomize_level_unlocks requirements not met).
+            /// </summary>
+            private static void ContinuePOIRefresh()
+            {
+                if (_poiRefreshQueue.Count == 0) return;
+
+                var timer = Stopwatch.StartNew();
+                while (_poiRefreshQueue.Count > 0 && timer.Elapsed.TotalMilliseconds < POI_REFRESH_BUDGET_MS)
+                {
+                    var customer = _poiRefreshQueue.Dequeue();
+                    if (customer == null || customer.NPC == null) continue;
+
+                    string customerName = NarcopelagoGameNames.GetNpcName(customer.NPC);
+                    if (string.IsNullOrEmpty(customerName)) continue;
+
+                    bool canBeSampled = CanCustomerBeSampled(customerName, _poiRefreshSnapshot);
+                    customer.SetPotentialCustomerPoIEnabled(canBeSampled);
+
+                    if (canBeSampled)
+                    {
+                        _poiShown++;
+                        bool inLogic = Data_Regions.IsCustomerInLevelUnlockLogic(customerName);
+                        SetPOIColor(customer.potentialCustomerPoI, inLogic);
+                        if (!inLogic) _poiOutOfLogic++;
+                    }
+                    else
+                    {
+                        _poiHidden++;
+                    }
+                }
+
+                if (_poiRefreshQueue.Count == 0)
+                {
+                    _poiRefreshSnapshot = null;
+                    MelonLogger.Msg($"[Customers] POI update: {_poiShown} shown ({_poiOutOfLogic} out of logic), {_poiHidden} hidden");
+                }
+            }
 
                 /// <summary>
                 /// Whether we've dumped the POI hierarchy for debugging (one-time).
@@ -917,13 +962,14 @@ namespace Narcopelago
             /// </summary>
             static void Postfix(Il2CppScheduleOne.Economy.Customer __instance, bool enabled, ref bool __result)
             {
+                using var perf = NarcopelagoPerf.Track("sample option shown");
                 try
                 {
                     // If not enabled, keep false
                     if (!enabled) return;
 
                     // Get customer name
-                    string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "";
+                    string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC);
                     if (string.IsNullOrEmpty(customerName)) return;
 
                     // Check if customer has already completed their sample location check
@@ -946,7 +992,7 @@ namespace Narcopelago
                     var player = Player.Local;
                     if (player != null && player.CrimeData != null)
                     {
-                        if (player.CrimeData.CurrentPursuitLevel != PlayerCrimeData.EPursuitLevel.None && 
+                        if (player.CrimeData.CurrentPursuitLevel != Il2CppScheduleOne.Law.EPursuitLevel.None && 
                             player.CrimeData.TimeSinceSighted < 5f)
                         {
                             return; // Keep false - player is being pursued
@@ -1011,9 +1057,10 @@ namespace Narcopelago
         /// </summary>
         static bool Prefix(Il2CppScheduleOne.Economy.Customer __instance, ref bool __result, ref string invalidReason)
         {
+            using var perf = NarcopelagoPerf.Track("sample option valid");
             try
             {
-                string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "";
+                string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC);
                 if (string.IsNullOrEmpty(customerName))
                 {
                     // Let original method handle it
@@ -1124,7 +1171,7 @@ namespace Narcopelago
                     }
 
                     // Original blocked due to connections or region check - see if we should override
-                    string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "";
+                    string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC);
                     if (string.IsNullOrEmpty(customerName)) return;
 
                     // Check Archipelago eligibility
@@ -1193,7 +1240,7 @@ namespace Narcopelago
                     {
                         try
                         {
-                            string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "";
+                            string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC);
                             if (string.IsNullOrEmpty(customerName))
                             {
                                 MelonLogger.Warning("[PATCH] SampleConsumed - Could not get customer name");
@@ -1277,7 +1324,7 @@ namespace Narcopelago
                         {
                             try
                             {
-                                string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "Unknown";
+                                string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC, "Unknown");
 
                                 // If this is an Archipelago-initiated unlock, always allow it
                                 if (_isArchipelagoUnlock)
@@ -1357,6 +1404,7 @@ namespace Narcopelago
                         /// </summary>
                         static bool Prefix(Customer __instance)
                         {
+                            using var perf = NarcopelagoPerf.Track("customer marker");
                             try
                             {
                                 // Get the POI - if it doesn't exist, let original handle it
@@ -1365,7 +1413,7 @@ namespace Narcopelago
                                     return true;
                                 }
 
-                                string customerName = __instance.NPC?.FullName ?? __instance.NPC?.FirstName ?? "";
+                                string customerName = NarcopelagoGameNames.GetNpcName(__instance.NPC);
                                 if (string.IsNullOrEmpty(customerName))
                                 {
                                     return true; // Let original handle it

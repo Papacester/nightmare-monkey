@@ -1042,6 +1042,10 @@ namespace Narcopelago
 
         private static ItemDefinition TryFindItemDefinition(string itemName)
         {
+            // Items the game has renamed since the AP names were chosen
+            if (NarcopelagoGameNames.TryGetRenamedItemId(itemName, out string renamedId) && Registry.ItemExists(renamedId))
+                return Registry.GetItem(renamedId);
+
             // Try exact name as ID (in case Name == ID for some items)
             if (Registry.ItemExists(itemName))
                 return Registry.GetItem(itemName);
