@@ -6,6 +6,7 @@
 - [The Schedule I apworld](https://github.com/MacH8s/Narcopelago/releases/latest),
 - [Thunderstore Mod Manager](https://www.overwolf.com/app/thunderstore-thunderstore_mod_manager)
 - [Narcopelago Mod](https://thunderstore.io/c/schedule-i/p/Narcopelago/Narcopelago/)
+- [.NET 6 Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0)
 
 ## How to play
 
@@ -18,10 +19,11 @@ and the [The Schedule I apworld](https://github.com/MacH8s/Narcopelago/releases/
 
 ### Install Mod
 
+Install the [.NET 6 Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0) if you don't already have it. MelonLoader 0.7.5 no longer installs it for you on Windows, and mods will not load without it.
 Install Thunderstore Mod Manager and open it.
 Choose Schedule I and make a profile for Archipelago, name it whatever you like.
 Search for 'Narcopelago' in the mod search and install it.
-Search for 'MelonLoader' in the mod serach and choose version ***0.7.1***.
+Search for 'MelonLoader' in the mod search and choose version ***0.7.5***.
 From there you can launch the game as Modded on the top right and your install has been complete! You must launch the game this way every time you want to play Archipelago.
 
 ### Joining Game
